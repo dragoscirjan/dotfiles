@@ -8,6 +8,8 @@ AppData/**
 {{ if eq .chezmoi.os "windows" }}
 .config/powershell/**
 .config/alacritty/**
+.config/fish/**
+.config/nushell/**
 .config/nvim/**
 .config/ghostty/**
 Library/**

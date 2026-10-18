@@ -31,7 +31,7 @@
   c = "!sh -c 'git commit "$@"' -"
 
   # Amend and push to the same commit
-  amn = "!sh -c '. \"$HOME/.gitconfig.aliases/amend_and_push.sh\"; amend_and_push \"$@\"' -"
+  amn = "!bash -c '. \"$HOME/.gitconfig.aliases/amend_and_push.sh\"; amend_and_push \"$@\"' -"
 
   # Force-delete all local branches except main, master, and develop
   # Usage: git clb
@@ -74,7 +74,7 @@
 
 [aliashelp "amn"]
   usage = git amn [<git-add-args>...] [-- <git-commit-args>...] [-- <git-push-args>...]
-  description = Stage changes, amend the current commit, and force-push with lease.
+  description = Stage changes, amend while skipping only pre-commit, and force-push with lease.
 
 [aliashelp "clb"]
   usage = git clb

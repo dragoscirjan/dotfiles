@@ -77,6 +77,43 @@ if [ "${AUTOJUMP_SOURCED:-}" != "1" ]; then
   unset autojump_bin autojump_init autojump_prefix autojump_shell
 fi
 
+# Zoxide -> z, zi
+#
+# Keep autojump's `j` command while using zoxide for frecency-based navigation.
+if command -v zoxide >/dev/null 2>&1 && [ "${_CHEZMOI_ZOXIDE_INITIALIZED:-}" != "1" ]; then
+  # Nix/XDG installations keep autojump's database outside ~/.autojump.
+  # Let zoxide locate and import that database before installing shell hooks.
+  if command -v autojump >/dev/null 2>&1 && [ -z "$(zoxide query --list 2>/dev/null)" ]; then
+    zoxide import --merge autojump >/dev/null 2>&1 || true
+  fi
+
+  zoxide_shell=""
+  [ -n "${BASH_VERSION:-}" ] && zoxide_shell="bash"
+  [ -n "${ZSH_VERSION:-}" ] && zoxide_shell="zsh"
+
+  if [ -n "$zoxide_shell" ]; then
+    eval "$(zoxide init "$zoxide_shell")"
+    _CHEZMOI_ZOXIDE_INITIALIZED=1
+  fi
+
+  unset zoxide_shell
+fi
+
+# Atuin history search -> Ctrl-R and Up Arrow
+#
+if command -v atuin >/dev/null 2>&1 && [ "${_CHEZMOI_ATUIN_INITIALIZED:-}" != "1" ]; then
+  atuin_shell=""
+  [ -n "${BASH_VERSION:-}" ] && atuin_shell="bash"
+  [ -n "${ZSH_VERSION:-}" ] && atuin_shell="zsh"
+
+  if [ -n "$atuin_shell" ]; then
+    eval "$(atuin init "$atuin_shell")"
+    _CHEZMOI_ATUIN_INITIALIZED=1
+  fi
+
+  unset atuin_shell
+fi
+
 # Override cat to use bat (-> https://github.com/sharkdp/bat) if available
 #
 

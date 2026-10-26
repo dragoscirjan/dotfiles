@@ -1,9 +1,21 @@
 export PATH=$HOME/.local/bin:$HOME/bin:$PATH
 
+info() {
+  local BLUE='\033[1;34m'
+  local NC='\033[0m'
+  printf '%bℹ  %s%b\n' "$BLUE" "$*" "$NC"
+}
+
 warn() {
   local YELLOW='\033[1;33m'
   local NC='\033[0m'
   echo -e "${YELLOW}⚠  $*${NC}" >&2
+}
+
+error() {
+  local RED='\033[1;31m'
+  local NC='\033[0m'
+  printf '%b✖  %s%b\n' "$RED" "$*" "$NC" >&2
 }
 
 [ -d $HOME/.cargo/bin ] && export PATH=$HOME/.cargo/bin:$PATH
@@ -101,6 +113,24 @@ fi
 
 # Atuin history search -> Ctrl-R and Up Arrow
 #
+# Bash requires a preexec backend so Atuin can observe normally typed commands.
+# Prefer the Nix-managed bash-preexec package, with the upstream dotfile path as
+# a fallback for hosts not managed by Nix.
+if [ -n "${BASH_VERSION:-}" ] && [ "${_CHEZMOI_BASH_PREEXEC_INITIALIZED:-}" != "1" ]; then
+  for bash_preexec_init in \
+    "/run/current-system/sw/share/bash/bash-preexec.sh" \
+    "/etc/profiles/per-user/$USER/share/bash/bash-preexec.sh" \
+    "$HOME/.nix-profile/share/bash/bash-preexec.sh" \
+    "$HOME/.bash-preexec.sh"; do
+    [ -r "$bash_preexec_init" ] || continue
+    . "$bash_preexec_init"
+    _CHEZMOI_BASH_PREEXEC_INITIALIZED=1
+    break
+  done
+
+  unset bash_preexec_init
+fi
+
 if command -v atuin >/dev/null 2>&1 && [ "${_CHEZMOI_ATUIN_INITIALIZED:-}" != "1" ]; then
   atuin_shell=""
   [ -n "${BASH_VERSION:-}" ] && atuin_shell="bash"
@@ -252,7 +282,6 @@ if command -v npx >/dev/null 2>&1; then
   }
   ai_agent_preload() {
     set -a
-    [ -f ./.env.ai ] && source ./.env.ai
     [ -f ./.env ] && source ./.env
     [ -f ~/.env ] && source ~/.env
     set +a
@@ -267,38 +296,16 @@ if command -v npx >/dev/null 2>&1; then
     [ -z "$GITHUB_TOKEN" ] && warn "'GITHUB_TOKEN' is not set. GitHub MCP will not work."
     [ -z "$GH_TOKEN" ] && warn "'GH_TOKEN' is not set. GitHub MCP will not work."
 
-    # # CVS: GitLab
-    # [ -z "$GITLAB_URL" ] && warn "'GITLAB_URL' is not set. GitLab MCP will not work."
-
-    # # CVS: Forgejo
-    # [ -z "$FORGEJO_URL" ] && warn "'FORGEJO_URL' is not set. Forgejo MCP will not work."
-    # [ -z "$FORGEJO_ACCESS_TOKEN" ] && warn "'FORGEJO_ACCESS_TOKEN' is not set. Forgejo MCP will not work."
-
-    # # Code Index: CocoIndex
-    # [ -z "$COCOINDEX_PATH" ] && warn "'COCOINDEX_PATH' is not set. CocoIndex MCP will not work."
-    # [ -z "$COCOINDEX_DB_HOST" ] && warn "'COCOINDEX_DB_HOST' is not set. CocoIndex MCP will not work."
-    # [ -z "$COCOINDEX_DB_PORT" ] && warn "'COCOINDEX_DB_PORT' is not set. CocoIndex MCP will not work."
-    # [ -z "$COCOINDEX_DB_NAME" ] && warn "'COCOINDEX_DB_NAME' is not set. CocoIndex MCP will not work."
-    # [ -z "$COCOINDEX_DB_USER" ] && warn "'COCOINDEX_DB_USER' is not set. CocoIndex MCP will not work."
-    # [ -z "$COCOINDEX_DB_PASSWORD" ] && warn "'COCOINDEX_DB_PASSWORD' is not set. CocoIndex MCP will not work."
-
-    # # Code Index: FastCode
-    # [ -z "$FASTCODE_PATH" ] && warn "'FASTCODE_PATH' is not set. FastCode MCP will not work."
-    # [ -z "$FASTCODE_API_KEY" ] && warn "'FASTCODE_API_KEY' is not set. FastCode MCP will not work."
-    # [ -z "$FASTCODE_MODEL" ] && warn "'FASTCODE_MODEL' is not set. FastCode MCP will not work."
-    # [ -z "$FASTCODE_BASE_URL" ] && warn "'FASTCODE_BASE_URL' is not set. FastCode MCP will not work."
-
-    # # Web Crawl: Tavily
-    # [ -z "$TAVILY_API_KEY" ] && warn "'TAVILY_API_KEY' is not set. Tavily MCP will not work."
-
-    # # Web Crawl: Firecrawl
-    # [ -z "$FIRECRAWL_API_KEY" ] && warn "'FIRECRAWL_API_KEY' is not set. Firecrawl MCP will not work."
+    info "~/.env loaded"
   }
 
   ai_agent() {
+    local agent_package="${1:-@opencode/cli}"
     ai_agent_preload
     export PROJECT_PATH="$(pwd)"
-    npx "${1:-opencode-ai}@latest" "${@:2}"
+    info "Launching '${agent_package}' ..."
+    info "To update '${agent_package}', relaunch it; npx requests @latest."
+    npx "${agent_package}@latest" "${@:2}"
   }
 
   claude() {
@@ -312,6 +319,8 @@ if command -v npx >/dev/null 2>&1; then
       curl -fsSL https://claude.ai/install.sh | bash
     fi
     ai_agent_preload
+    info "Launching 'claude' ..."
+    info "To update 'claude', run UPDATE_CLAUDE=1 claude ..."
     command claude "$@"
   }
 
@@ -332,11 +341,37 @@ if command -v npx >/dev/null 2>&1; then
   }
 
   opencode() {
-    ai_agent opencode-ai "$@"
+    ai_agent @opencode/cli "$@"
   }
 
   oc() {
     opencode "$@"
+  }
+
+  opencode1() {
+    ai_agent opencode-ai "$@"
+  }
+
+  oc1() {
+    opencode1 "$@"
+  }
+
+  herdr() {
+    if ! (
+      unset -f herdr
+      command -v herdr
+    ) >/dev/null 2>&1; then
+      warn "'herdr' does not exist; installing..."
+      curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+    fi
+    if [ -n "${UPDATE_HERDR:-}" ]; then
+      warn "'herdr' update requested; have some patience..."
+      command herdr update || return
+    fi
+    ai_agent_preload
+    info "Launching 'herdr' ..."
+    info "To update 'herdr', run UPDATE_HERDR=1 herdr ..."
+    command herdr "$@"
   }
 
   pi() {

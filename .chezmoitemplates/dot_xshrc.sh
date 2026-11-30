@@ -361,10 +361,10 @@ if command -v npx >/dev/null 2>&1; then
       unset -f herdr
       command -v herdr
     ) >/dev/null 2>&1; then
+      # Install the terminal UI, not the separate Herdr desktop app.
       warn "'herdr' does not exist; installing..."
-      curl -fsSL https://releases.herdr.dev/app/install.sh | sh
-    fi
-    if [ -n "${UPDATE_HERDR:-}" ]; then
+      (set -o pipefail; curl -fsSL https://herdr.dev/install.sh | sh) || return
+    elif [ -n "${UPDATE_HERDR:-}" ]; then
       warn "'herdr' update requested; have some patience..."
       command herdr update || return
     fi
@@ -372,6 +372,26 @@ if command -v npx >/dev/null 2>&1; then
     info "Launching 'herdr' ..."
     info "To update 'herdr', run UPDATE_HERDR=1 herdr ..."
     command herdr "$@"
+  }
+
+  herda() {
+    # The desktop app uses a separate installer and launcher from the TUI.
+    if [ -n "${UPDATE_HERDA:-}" ] || ! command -v herdr-app >/dev/null 2>&1; then
+      if [ -n "${UPDATE_HERDA:-}" ]; then
+        warn "'herdr-app' update requested; have some patience..."
+      else
+        warn "'herdr-app' does not exist; installing..."
+      fi
+      (set -o pipefail; curl -fsSL https://releases.herdr.dev/app/install.sh | sh) || return
+      if ! command -v herdr-app >/dev/null 2>&1; then
+        error "'herdr-app' not found on PATH after installation."
+        return 127
+      fi
+    fi
+    ai_agent_preload
+    info "Launching 'herdr-app' ..."
+    info "To update 'herdr-app', run UPDATE_HERDA=1 herda ..."
+    command herdr-app "$@"
   }
 
   pi() {

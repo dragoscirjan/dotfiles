@@ -1,4 +1,4 @@
-export PATH=$HOME/.local/bin:$HOME/bin:$PATH
+export PATH=$HOME/.local/bin:$HOME/bin:/usr/local/bin:$PATH
 
 info() {
   local BLUE='\033[1;34m'
@@ -273,30 +273,34 @@ if [ -d "$HOME/.nvm" ]; then
   nvm use $NODE_VERSION
 fi
 
+# Shared AI agent environment
+#
+
+ai_agent_preload() {
+  set -a
+  [ -f ./.env ] && source ./.env
+  [ -f ~/.env ] && source ~/.env
+  set +a
+
+  [ -n "$GITHUB_TOKEN" ] && [ -z "$GH_TOKEN" ] && export GH_TOKEN="$GITHUB_TOKEN"
+  [ -n "$GH_TOKEN" ] && [ -z "$GITHUB_TOKEN" ] && export GITHUB_TOKEN="$GH_TOKEN"
+
+  # Browser MCP (playwright/puppeteer)
+  [ -z "$BROWSER_PATH" ] && warn "'BROWSER_PATH' is not set. Browser MCP (Playwright/Puppeteer) will not work."
+
+  # CVS: GitHub
+  [ -z "$GITHUB_TOKEN" ] && warn "'GITHUB_TOKEN' is not set. GitHub MCP will not work."
+  [ -z "$GH_TOKEN" ] && warn "'GH_TOKEN' is not set. GitHub MCP will not work."
+
+  info "~/.env loaded"
+}
+
 # Npx
 #
 
 if command -v npx >/dev/null 2>&1; then
   npx() {
     command npx -y $@
-  }
-  ai_agent_preload() {
-    set -a
-    [ -f ./.env ] && source ./.env
-    [ -f ~/.env ] && source ~/.env
-    set +a
-
-    [ -n "$GITHUB_TOKEN" ] && [ -z "$GH_TOKEN" ] && export GH_TOKEN="$GITHUB_TOKEN"
-    [ -n "$GH_TOKEN" ] && [ -z "$GITHUB_TOKEN" ] && export GITHUB_TOKEN="$GH_TOKEN"
-
-    # Browser MCP (playwright/puppeteer)
-    [ -z "$BROWSER_PATH" ] && warn "'BROWSER_PATH' is not set. Browser MCP (Playwright/Puppeteer) will not work."
-
-    # CVS: GitHub
-    [ -z "$GITHUB_TOKEN" ] && warn "'GITHUB_TOKEN' is not set. GitHub MCP will not work."
-    [ -z "$GH_TOKEN" ] && warn "'GH_TOKEN' is not set. GitHub MCP will not work."
-
-    info "~/.env loaded"
   }
 
   ai_agent() {
@@ -336,6 +340,50 @@ if command -v npx >/dev/null 2>&1; then
     ai_agent @google/gemini-cli "$@"
   }
 
+  herdr() {
+    if ! (
+      unset -f herdr
+      command -v herdr
+    ) >/dev/null 2>&1; then
+      # Install the terminal UI, not the separate Herdr desktop app.
+      warn "'herdr' does not exist; installing..."
+      (
+        set -o pipefail
+        curl -fsSL https://herdr.dev/install.sh | sh
+      ) || return
+    elif [ -n "${UPDATE_HERDR:-}" ]; then
+      warn "'herdr' update requested; have some patience..."
+      command herdr update || return
+    fi
+    ai_agent_preload
+    info "Launching 'herdr' ..."
+    info "To update 'herdr', run UPDATE_HERDR=1 herdr ..."
+    command herdr "$@"
+  }
+
+  herda() {
+    # The desktop app uses a separate installer and launcher from the TUI.
+    if [ -n "${UPDATE_HERDA:-}" ] || ! command -v herdr-app >/dev/null 2>&1; then
+      if [ -n "${UPDATE_HERDA:-}" ]; then
+        warn "'herdr-app' update requested; have some patience..."
+      else
+        warn "'herdr-app' does not exist; installing..."
+      fi
+      (
+        set -o pipefail
+        curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+      ) || return
+      if ! command -v herdr-app >/dev/null 2>&1; then
+        error "'herdr-app' not found on PATH after installation."
+        return 127
+      fi
+    fi
+    ai_agent_preload
+    info "Launching 'herdr-app' ..."
+    info "To update 'herdr-app', run UPDATE_HERDA=1 herda ..."
+    command herdr-app "$@"
+  }
+
   kilo() {
     ai_agent @kilocode/cli "$@"
   }
@@ -356,44 +404,6 @@ if command -v npx >/dev/null 2>&1; then
     opencode1 "$@"
   }
 
-  herdr() {
-    if ! (
-      unset -f herdr
-      command -v herdr
-    ) >/dev/null 2>&1; then
-      # Install the terminal UI, not the separate Herdr desktop app.
-      warn "'herdr' does not exist; installing..."
-      (set -o pipefail; curl -fsSL https://herdr.dev/install.sh | sh) || return
-    elif [ -n "${UPDATE_HERDR:-}" ]; then
-      warn "'herdr' update requested; have some patience..."
-      command herdr update || return
-    fi
-    ai_agent_preload
-    info "Launching 'herdr' ..."
-    info "To update 'herdr', run UPDATE_HERDR=1 herdr ..."
-    command herdr "$@"
-  }
-
-  herda() {
-    # The desktop app uses a separate installer and launcher from the TUI.
-    if [ -n "${UPDATE_HERDA:-}" ] || ! command -v herdr-app >/dev/null 2>&1; then
-      if [ -n "${UPDATE_HERDA:-}" ]; then
-        warn "'herdr-app' update requested; have some patience..."
-      else
-        warn "'herdr-app' does not exist; installing..."
-      fi
-      (set -o pipefail; curl -fsSL https://releases.herdr.dev/app/install.sh | sh) || return
-      if ! command -v herdr-app >/dev/null 2>&1; then
-        error "'herdr-app' not found on PATH after installation."
-        return 127
-      fi
-    fi
-    ai_agent_preload
-    info "Launching 'herdr-app' ..."
-    info "To update 'herdr-app', run UPDATE_HERDA=1 herda ..."
-    command herdr-app "$@"
-  }
-
   pi() {
     # if ! type -P pi >/dev/null 2>&1; then
     if ! command -v pi >/dev/null 2>&1; then
@@ -409,6 +419,30 @@ if command -v npx >/dev/null 2>&1; then
   }
 
 fi
+
+ocr() {
+  local install_required=0
+  if ! (unset -f ocr; command -v ocr) >/dev/null 2>&1; then
+    warn "\`ocr\` does not exist; installing..."
+    install_required=1
+  elif [ -n "${UPDATE_OCR:-}" ]; then
+    warn "\`ocr\` update requested; have some patience..."
+    install_required=1
+  fi
+
+  if [ "$install_required" -eq 1 ]; then
+    local installer
+    installer="$(curl -fsSL https://open-codereview.ai/install.sh)" || return
+    printf '%s\n' "$installer" | sh || return
+    if ! (unset -f ocr; command -v ocr) >/dev/null 2>&1; then
+      error "'ocr' is not on PATH after installation; check OCR_INSTALL_DIR and PATH."
+      return 127
+    fi
+  fi
+
+  ai_agent_preload
+  command ocr "$@"
+}
 
 # Gh
 #
